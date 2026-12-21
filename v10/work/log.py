@@ -35,6 +35,8 @@ TASKS ON THE DASHBOARD (10 Dec; the platform's standard, also in AGENTS.md): the
   log.py pair [--port 8765]              (6 Dec) a pairing link for a phone on the home Wi-Fi: one use, valid 30 minutes, printed with this Mac's Wi-Fi address
                                          and with its .local name (the same code: whichever opens first pairs). The phone keeps a device key in a cookie until
                                          it is revoked (the page's Settings, DEVICES). Pairing links are made only on this Mac.
+  log.py password [--off]                sets the password (typed twice) that opens the dashboard over https from anywhere, through a tunnel or proxy on this
+                                         computer; every signed-in browser is signed out. --off: no password, so no access that way
 MANUFACTURING (11 Dec; the same records the BOM's Status column and Manufacturing's chips show, component_progress.py documents the endpoint):
   log.py progress <project> [<component> ...] [--status needed|quoted|ordered|making|made|stock|fitted] [--supplier JLCPCB] [--order-date 2026-12-11]
                   [--expected 2026-12-20] [--note "..."] [--by "<agent>"]      a component's real-life progress (no --status: prints the records)
@@ -183,7 +185,17 @@ def main(argv=None):
     j.add_argument('--N', type=int, default=None); j.add_argument('--step', default=''); j.add_argument('--result', default=None); j.add_argument('--id', default='')
     sub.add_parser('changed')
     pr = sub.add_parser('pair'); pr.add_argument('--port', type=int, default=W.PORT)
+    pw = sub.add_parser('password'); pw.add_argument('--off', action='store_true')
     a = ap.parse_args(argv)
+    if a.cmd == 'password':
+        import getpass
+        new = None if a.off else getpass.getpass('new password (at least %d characters): ' % W.PASSWORD_MIN)
+        if not a.off and getpass.getpass('again: ') != new: sys.exit('the two are not the same: nothing changed')
+        try: W.password_set(new)
+        except ValueError as e: sys.exit(str(e))
+        W.add_event('owner', 'pair', 'dashboard', 'password removed' if a.off else 'password set')
+        print('no password: only this computer and paired devices on the Wi-Fi get in' if a.off else 'password set: the dashboard asks for it at any https address that leads here')
+        return 0
     if a.cmd == 'pair':
         code, exp = W.pair_code(); ip = W.wifi_ip()
         W.add_event('dashboard', 'pair', 'dashboard', 'pairing link made (log.py pair, one use, 30 min)')

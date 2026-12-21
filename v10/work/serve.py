@@ -60,9 +60,11 @@ WI-FI (6 Dec): a second listener on this Mac's Wi-Fi address, same port (looked 
 page. Host must be that address, the Wi-Fi address in the local settings (BOARD_LAN_ADDRESS) or this Mac's .local name (Origin, if sent, one of them too), and every request must come from a PAIRED device: its cookie
 fb_device (HttpOnly, SameSite=Strict, 400 days) holds a random 256-bit key whose SHA-256 is in data/devices.json. Anything else gets a tiny 'not paired' page (403) and no data.
 On top: the same token and console checks as loopback; a revoked device's open streams end within ~2 s.
-PUBLIC NAME: with BOARD_PUBLIC_HOST set, the loopback listener also answers https://<that name>, for a tunnel or reverse proxy on this computer that keeps
-the Host it was asked for. Those requests are held to the Wi-Fi's rules (_lan() is true for them): a paired device only, and what is kept to this computer
-stays so. A proxy must never rewrite Host to localhost: everyone it lets through would then count as this computer.
+PASSWORD: with one set (log.py password), the loopback listener also answers any other Host over https, for a tunnel or reverse proxy on this computer that
+keeps the Host it was asked for. Such a request (_public()) gets the sign-in page and no data until its cookie fb_device is a signed-in browser's (30 days,
+the same rights as this computer) or a paired device's (the Wi-Fi's rules). Origin, if sent, must be https://<that Host>. A proxy must never rewrite Host to
+localhost: everyone it lets through would then count as this computer.
+  POST /login password=...             signs in: sets the cookie, opens the dashboard. 5 wrong ones per address (200 from all) in 5 minutes: 429
   GET  /pair?code=<22 characters>      a one-time pairing link (log.py pair, or Settings on this Mac): 128 random bits, valid 30 minutes; shows PAIR THIS DEVICE (a link
                                       preview fetching it spends nothing)
   POST /pair  code=...                 spends the code (single use), sets the cookie, opens the dashboard. 8 failed tries per address (24 from all) in 10 minutes: 429
@@ -939,8 +941,11 @@ class Tries:
     def fail(self, ip):
         with self.lock: self.t.setdefault(ip, []).append(time.time())
 
+    def clear(self, ip):
+        with self.lock: self.t.pop(ip, None)
 
-TRIES = Tries(); TYPED = Tries(5, 24, 300)
+
+TRIES = Tries(); TYPED = Tries(5, 24, 300); SIGNINS = Tries(5, 200, 300)
 
 
 def device_name(ua):
@@ -971,6 +976,10 @@ NOT_PAIRED = ('<h1>Not paired</h1><p>This device is not paired with the work das
 WRONG_CODE = '<p class="e" role="alert">That code is not valid: it was used already, has expired (30 minutes) or is mistyped.</p>'
 NOT_VALID = ('<h1>Link not valid</h1><p>This pairing link was used already, has expired (30 minutes) or is mistyped.</p>'
              '<p><small>Scan the new code on the Mac’s Projects page, or make one with python3 v10/work/log.py pair.</small></p>')
+SIGN_IN = ('<h1>Sign in</h1>%s<form method="post" action="/login"><label for="password">Password</label><input id="password" name="password" type="password" required '
+           'maxlength="200" autocomplete="current-password" style="text-transform:none;letter-spacing:0" autofocus><button class="b" type="submit">SIGN IN</button></form>')
+WRONG_PASSWORD = '<p class="e" role="alert">That password is not right.</p>'
+TOO_MANY_SIGNINS = '<h1>Too many tries</h1><p>Wait 5 minutes, then open this page again.</p>'
 TOO_MANY = '<h1>Too many tries</h1><p>Wait 10 minutes, then open the pairing link again.</p>'
 TOO_MANY_TYPED = '<h1>Too many tries</h1><p>Wait 5 minutes, then type the code shown on your Mac again.</p>'
 PAIR_FORM = ('<h1>Pair this device</h1><p>It will open the folding-board work dashboard on this Mac, over %s, until you revoke it.</p>'
@@ -1005,12 +1014,27 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(n) or b'{}')
 
     def _public(self):
-        """asked for by the public name (BOARD_PUBLIC_HOST), through the tunnel or proxy on this computer"""
-        return bool(W.PUBLIC_HOST) and not getattr(self.server, 'lan', False) and (self.headers.get('Host') or '').lower() == W.PUBLIC_HOST
+        """'https://<host>' when asked for by another address than this computer's own, through a tunnel or proxy on it, while a password is set; else ''"""
+        h = (self.headers.get('Host') or '').lower()
+        if getattr(self.server, 'lan', False) or not re.fullmatch(r'[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:\d{1,5})?', h): return ''
+        if re.fullmatch(r'(localhost|127\.[\d.]+)(:\d+)?', h) or not W.password_on(): return ''
+        return 'https://' + h
+
+    def _remote(self):
+        """not from this computer itself: a cookie is needed"""
+        return bool(getattr(self.server, 'lan', False)) or bool(self._public())
+
+    def _known(self):
+        """the paired device or signed-in browser whose key is in the request's cookie fb_device, else None"""
+        for c in (self.headers.get('Cookie') or '').split(';'):
+            k, _, v = c.strip().partition('=')
+            d = W.device_of(v.strip()) if k == W.DEV_COOKIE else None
+            if d: return d
+        return None
 
     def _lan(self):
-        """not this computer itself: the Wi-Fi listener or the public name, so a paired device only"""
-        return bool(getattr(self.server, 'lan', False)) or self._public()
+        """without this computer's own rights: the Wi-Fi, or a public address not signed in with the password"""
+        return self._remote() and not (self._public() and (self._known() or {}).get('owner'))
 
     def _ip(self):
         """the asking address; through a Cloudflare tunnel the one Cloudflare names (the connection itself comes from this computer)"""
@@ -1018,21 +1042,19 @@ class Handler(BaseHTTPRequestHandler):
         return ip if ip and re.fullmatch(r'[0-9a-fA-F.:]{2,45}', ip) else self.client_address[0]
 
     def _ours(self):
-        """only this page: Host one of this listener's names (loopback: 127.0.0.1:<port> or localhost:<port>; the Wi-Fi: lan_names(); the public name over https), and an Origin, if any, the same
+        """only this page: Host one of this listener's names (loopback: 127.0.0.1:<port> or localhost:<port>; the Wi-Fi: lan_names(); a public address: its own, over https), and an Origin, if any, the same
         (no other site, no DNS rebinding)"""
-        if self._public(): return (self.headers.get('Origin') or 'https://' + W.PUBLIC_HOST).lower() == 'https://' + W.PUBLIC_HOST
+        if self._public(): return (self.headers.get('Origin') or self._public()).lower() == self._public()
         p = self.server.server_address[1]; h = self.headers.get('Host'); o = self.headers.get('Origin')
-        if self._lan(): ok = {'%s:%d' % (x, p) for x in lan_names()}; h = (h or '').lower(); o = o.lower() if o else o
+        if self._remote(): ok = {'%s:%d' % (x, p) for x in lan_names()}; h = (h or '').lower(); o = o.lower() if o else o
         else: ok = {'127.0.0.1:%d' % p, 'localhost:%d' % p}
         return h in ok and (o is None or o in {'http://' + x for x in ok})
 
     def _device(self):
-        """loopback (this Mac): True. The Wi-Fi: the paired device whose key is in the request's cookie fb_device, else None"""
-        if not self._lan(): return True
-        for c in (self.headers.get('Cookie') or '').split(';'):
-            k, _, v = c.strip().partition('=')
-            d = W.device_of(v.strip()) if k == W.DEV_COOKIE else None
-            if not d: continue
+        """loopback (this Mac): True. The Wi-Fi and a public address: the paired device or signed-in browser (_known), else None"""
+        if not self._remote(): return True
+        d = self._known()
+        if d:
             self.dev = d; now = time.time(); ip = self._ip(); SEEN[d['id']] = (now, ip)
             if now - SAVED.get(d['id'], 0) > 600 or d.get('ip') != ip:          # (its last request: written at most every 10 minutes)
                 SAVED[d['id']] = now
@@ -1046,6 +1068,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _notpaired(self):
         """the Wi-Fi without a paired device's cookie (or with a wrong Host): no data, ever"""
+        if self._public():
+            return self._send(403, dict(error='not signed in'), extra=TINY_H) if self.command != 'GET' or urlparse(self.path).path.startswith('/api/') else self._tiny(403, 'Sign in', SIGN_IN % '')
         if urlparse(self.path).path.startswith('/api/'): return self._send(403, dict(error='not paired'), extra=TINY_H)
         return self._tiny(403, 'Not paired', NOT_PAIRED % '')
 
@@ -1053,7 +1077,7 @@ class Handler(BaseHTTPRequestHandler):
         """GET /pair?code=: PAIR THIS DEVICE (nothing spent: a link preview cannot use the code up); POST /pair code=: the code spent, the cookie set, the dashboard next.
         (13 Dec) POST /pair short=: the code typed on the Not paired page pairs the same way (one use with its link); after 5 wrong ones from an address
         it waits 5 minutes. Neither code is ever logged"""
-        if not self._lan(): return self._tiny(200, 'This Mac', MAC_PAGE)
+        if not self._remote(): return self._tiny(200, 'This Mac', MAC_PAGE)
         ip = self._ip()
         if TRIES.blocked(ip): return self._tiny(429, 'Too many tries', TOO_MANY)
         typed = False
@@ -1083,6 +1107,20 @@ class Handler(BaseHTTPRequestHandler):
             REFUSED[0] = time.time(); W.add_event('dashboard', 'pair', 'dashboard', 'pairing refused from %s: a used, expired or wrong code' % ip)
         if typed: return self._tiny(403, 'Not paired', NOT_PAIRED % WRONG_CODE)          # (the field again, to type the code anew)
         return self._tiny(403, 'Link not valid', NOT_VALID)
+
+    def _login(self):
+        """POST /login password=: the right one signs this browser in. The password is never logged"""
+        ip = self._ip()
+        try: n = int(self.headers.get('Content-Length') or 0)
+        except ValueError: n = -1
+        if not self._public() or not self.headers.get('Origin') or self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin') or not 0 <= n <= 2048: return self._notpaired()
+        if SIGNINS.blocked(ip): return self._tiny(429, 'Too many tries', TOO_MANY_SIGNINS)
+        SIGNINS.fail(ip)          # (counted before it is checked, so tries sent at the same time count too; the right one clears them)
+        r = W.sign_in((parse_qs(self.rfile.read(n).decode('utf-8', 'replace'), keep_blank_values=True).get('password') or [''])[0], device_name(self.headers.get('User-Agent')), ip)
+        if not r: return self._tiny(403, 'Sign in', SIGN_IN % WRONG_PASSWORD)
+        SIGNINS.clear(ip); dev, key = r; SEEN[dev['id']] = (time.time(), ip); SAVED[dev['id']] = time.time()
+        W.add_event('owner', 'pair', 'dashboard', 'signed in: %s (%s)' % (dev['name'], ip))
+        return self._send(303, b'', 'text/plain', {'Location': '/', 'Set-Cookie': '%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Strict; Secure' % (W.DEV_COOKIE, key, W.SIGNIN_S)})
 
     def _devices(self):
         L = W.devices()
@@ -1142,7 +1180,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path); path = u.path
-        if not self._ours(): return self._notpaired() if self._lan() else self._send(403, dict(error='only http://127.0.0.1:%d/ or http://localhost:%d/ (a tunnel or proxy: set BOARD_PUBLIC_HOST, see config.example.env)' % ((self.server.server_address[1],) * 2)))
+        if not self._ours(): return self._notpaired() if self._remote() else self._send(403, dict(error='only http://127.0.0.1:%d/ or http://localhost:%d/ (from another address: set a password with python3 v10/work/log.py password, then open it over https)' % ((self.server.server_address[1],) * 2)))
         if project_http.matches(path): return project_http.dispatch(self, urlparse(self.path), TOKEN, LANW)
         if path == '/pair': return self._pair(False)
         if not self._device(): return self._notpaired()
@@ -1207,9 +1245,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path; con = path in ('/api/console/attachment', '/api/console/send', '/api/console/interrupt', '/api/console/new', '/api/console/decide')
-        if not self._ours(): return self._notpaired() if self._lan() else self._send(403, dict(error='only this page writes here'))
+        if not self._ours(): return self._notpaired() if self._remote() else self._send(403, dict(error='only this page writes here'))
         if project_http.matches(path): return project_http.dispatch(self, urlparse(self.path), TOKEN, LANW)
         if path == '/pair': return self._pair(True)
+        if path == '/login': return self._login()
         if not self._device(): return self._notpaired()
         if path == '/api/restart':          # (12 Dec) RESTART in NEEDS YOU: the owner's click only (the page's token, the board's or its project's, and an Origin)
             try: d = self._json_body()
@@ -1240,7 +1279,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/devices/pair':
                 if self._lan(): return self._send(403, dict(error='pairing links are made on the Mac'))
                 code, exp, short = W.pair_code(short=True); W.add_event('dashboard', 'pair', 'dashboard', 'pairing link made (Settings, one use, 30 min)')
-                return self._send(201, dict(links=W.pair_links(code, self.server.server_address[1], LANW.ip), exp=exp, short=short))
+                return self._send(201, dict(links=W.pair_links(code, self.server.server_address[1], LANW.ip, self._public()), exp=exp, short=short))
             if path == '/api/devices/revoke':
                 g = W.revoke(str(d.get('id') or '')[:16]); W.add_event('owner', 'revoke', 'dashboard', 'unpaired %s' % g['name'])
                 return self._send(200, self._devices())
@@ -1260,7 +1299,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PATCH(self):
         parts = urlparse(self.path).path.strip('/').split('/')
-        if not self._ours(): return self._notpaired() if self._lan() else self._send(403, dict(error='only this page writes here'))
+        if not self._ours(): return self._notpaired() if self._remote() else self._send(403, dict(error='only this page writes here'))
         url = urlparse(self.path)
         if project_http.matches(url.path): return project_http.dispatch(self, url, TOKEN, LANW)
         if not self._device(): return self._notpaired()

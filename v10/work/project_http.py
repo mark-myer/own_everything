@@ -533,6 +533,7 @@ def route(h, url, secret, lan):
             key=cookie.value if cookie else ''
             can_design=P.authorized(db,pid,key,'workspace')
             if not can_design and not P.authorized(db, pid, key, 'phone'):
+                if h._public(): return h._notpaired()          # (the sign-in page)
                 return h._send(403, {'error':'Scan a fresh QR code from this project on the Mac.'})
         token = scoped_token(secret, pid)
         if writing and not hmac.compare_digest(token.encode(), h.headers.get('X-Project-Token','').encode()):
@@ -827,14 +828,14 @@ def route(h, url, secret, lan):
             if re.fullmatch(r'media/[0-9a-f]{20}', action):
                 return media(h, db, pid, action.split('/')[1], query.get('preview') == ['1'])
         elif action == 'invite' and not h._lan():
-            if not W.PUBLIC_HOST and (not lan.ip or not lan.srv):
+            if not h._public() and (not lan.ip or not lan.srv):
                 return h._send(503, {'error':'Connect the Mac and phone to the same Wi-Fi and try again.'})
             ready=bool(design_available(db,pid) or db.execute('SELECT 1 FROM entry WHERE project=? LIMIT 1',(pid,)).fetchone())
             if pid==P.BOARD:
                 key,exp=W.pair_code()
-                return h._send(201,{'url':W.pair_links(key,lan.port,lan.ip)[0]+'&workspace=board','id':W._sha(key),'expires':exp,'mode':'dashboard'})
+                return h._send(201,{'url':W.pair_links(key,lan.port,lan.ip,h._public())[0]+'&workspace=board','id':W._sha(key),'expires':exp,'mode':'dashboard'})
             key=P.access_key(db,pid,'workspace-invite' if ready else 'invite',1800);db.commit()
-            base=f'https://{W.PUBLIC_HOST}' if W.PUBLIC_HOST else f'http://{lan.ip}:{lan.port}'
+            base=h._public() or f'http://{lan.ip}:{lan.port}'
             return h._send(201,{'url':f'{base}/p/{pid}/connect#{key}','id':P.digest(key),'expires':int(time.time())+1800,'mode':'workspace' if ready else 'capture'})
         elif action=='chat/stop' and can_design:
             # (12 Dec) the owner's STOP on the running turn: the worker ends it at its next safe point. (15 Dec) the whole project's agent work too,
