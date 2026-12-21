@@ -139,6 +139,9 @@ makes this design's whole review package in `v10/ORDER/reviews/<design>/` (the B
   cloud machine started and stopped for each run, with a spending cap). On a Linux server install `requirements-server.txt`.
 - **Start at login.** `bash v10/work/install_service.sh` installs a macOS LaunchAgent or a Linux systemd user service (`--print` shows it first).
 - **Your phone.** Settings > Devices makes a one-time pairing link for a phone on the same Wi-Fi.
+- **On a remote server.** Point a Cloudflare Tunnel at `http://localhost:8765`, set `BOARD_PUBLIC_HOST=board.example.com` in
+  `~/Own-Everything-local/config.env` and restart the dashboard. `python3 v10/work/log.py pair` on the server prints the link that
+  pairs your browser. Put Cloudflare Access in front as well ([SECURITY.md](SECURITY.md)).
 
 ## Contributing
 

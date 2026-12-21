@@ -444,7 +444,7 @@ def set_title(key, title):
 
 # ---------------------------------------------------------------- the Wi-Fi (6 Dec): a phone on the home Wi-Fi, paired once with a one-time link (serve.py, log.py pair)
 DEVICES = os.path.join(DATA, 'devices.json'); PAIR_S = 1800; DEV_COOKIE = 'fb_device'; PORT = 8765
-HOME_IP = LS.get('BOARD_LAN_ADDRESS'); HOME_NAME = LS.get('BOARD_LAN_NAME')          # (12 Dec: this computer's Wi-Fi address and .local name when they cannot be found: local settings, never the code)
+HOME_IP = LS.get('BOARD_LAN_ADDRESS'); HOME_NAME = LS.get('BOARD_LAN_NAME'); PUBLIC_HOST = LS.public_host()          # (12 Dec: this computer's Wi-Fi address and .local name when they cannot be found: local settings, never the code)
 CODE_RE = re.compile(r'^[A-Za-z0-9_-]{22}$'); _DEVC = {}; _NET = {}
 SHORT_ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; SHORT_RE = re.compile('^[%s]{6}$' % SHORT_ABC)          # (13 Dec) the code typed on a phone: 6 characters, no 0/O or 1/I/L
 
@@ -608,8 +608,8 @@ def local_name():
 
 
 def pair_links(code, port=PORT, ip=None):
-    """the pairing link with the Wi-Fi address and with the Bonjour name (one code: whichever opens first pairs)"""
-    return ['http://%s:%d/pair?code=%s' % (ip or wifi_ip() or HOME_IP or local_name(), port, code), 'http://%s:%d/pair?code=%s' % (local_name(), port, code)]
+    """the pairing link with the public name (BOARD_PUBLIC_HOST, when set), with the Wi-Fi address and with the Bonjour name (one code: whichever opens first pairs)"""
+    return (['https://%s/pair?code=%s' % (PUBLIC_HOST, code)] if PUBLIC_HOST else []) + ['http://%s:%d/pair?code=%s' % (ip or wifi_ip() or HOME_IP or local_name(), port, code), 'http://%s:%d/pair?code=%s' % (local_name(), port, code)]
 
 
 # ---------------- (6 Dec) the JOB REGISTRY: data/jobs/<id>.json, written by whoever starts a job, with its tags, AT CREATION (the dashboard only reads it) ----------------

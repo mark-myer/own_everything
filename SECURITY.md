@@ -17,6 +17,10 @@ Only on your own computer, never in the repository:
   needs a token the dashboard puts into its own page at each start.
 - A phone on your Wi-Fi gets in only after you pair it with a one-time link (30 minutes, one use). Unpair it in Settings > Devices.
   `--no-lan` turns the Wi-Fi listener off.
+- Through a tunnel or reverse proxy (`BOARD_PUBLIC_HOST`) the same pairing is asked of every browser. A paired browser can drive the
+  agents on that computer, so put a login in front too (for example Cloudflare Access). The proxy must keep the Host it was asked
+  for: one that rewrites it to `localhost` lets everyone in as the owner. Supplier logins, servers in Compute, the local slicer and
+  new pairing links stay on the computer itself; reach them with `ssh -L 8765:127.0.0.1:8765 <server>`.
 - Anything an agent wants to send out of your computer (a quote upload, a form on a shop's website), and a decision only you may take,
   waits in the approvals queue until you approve it. A quote driver never signs in, never orders and never pays.
 - In the dashboard's own chat, a shell command that changes something, and anything outside the repository, waits for your Allow in

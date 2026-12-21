@@ -23,6 +23,7 @@ AGENT_CHECKS = {"generator_queue", "project_workspace", "hook_tags", "hook_waiti
                 "page_sources",          # (13 Dec: a server not restarted after a merge serves the pages of its own code)
                 "phone_landing",          # (13 Dec: a paired phone opens the Projects page, this Mac what it opened before)
                 "pwa",          # (13 Dec: the builder installs as an app on a phone, a PWA; an installed app pairs with the code under the QR)
+                "public_address",          # (a tunnel's public name: paired devices only)
                 "new_project",          # (13 Dec: a new project from what is sent, named by the brief agent, renamed by the owner; Delete)
                 "quit_stops_agents",          # (15 Dec: quitting the builder stops its agents)
                 "start_lock",          # (16 Dec: a start or RESTART during an agent's CAD step reads only, never waits on its write lock)

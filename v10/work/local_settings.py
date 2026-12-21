@@ -5,7 +5,7 @@ Every setting is an environment variable. The same names can also go in ONE loca
   $BOARD_CONFIG, by default ~/Own-Everything-local/config.env      one NAME=value a line; '#' (at the start, or after a space) starts a comment;
                                                                      quotes around a value are optional
 The environment wins over the file. config.example.env (at the top of the repository) lists every setting with its default.
-The file may give only the plain data settings (FROM_FILE: your name, this computer's Wi-Fi address and name, the delivery country, the Codex
+The file may give only the plain data settings (FROM_FILE: your name, this computer's Wi-Fi address and name, its public name, the delivery country, the Codex
 model, the stress server's host and folder, the workspace, picture folders and the catalog's address); importing this module copies those into
 os.environ for the names the environment does not set, so every part of the builder and every program it starts sees the same values. A setting
 that names a program the builder starts is taken from the environment only (see FROM_FILE below). BOARD_CONFIG and BOARD_WORK_DATA are read from the environment
@@ -32,6 +32,7 @@ SETTINGS = {
     'BOARD_OWNER_NAME': ('how the dashboard and its agents name you', 'the owner'),
     'BOARD_LAN_ADDRESS': ('this computer\'s address on your Wi-Fi, used when it cannot be found (pairing links)', 'found automatically'),
     'BOARD_LAN_NAME': ('this computer\'s name on your Wi-Fi (name.local), used when it cannot be found', 'found automatically'),
+    'BOARD_PUBLIC_HOST': ('the name a tunnel or reverse proxy on this computer serves the dashboard under, over https (paired devices only)', 'none'),
     'BOARD_SHIP_TO': ('your delivery country (two letters, like DE or US) for a project that has none yet', 'none: Settings > Delivery asks'),
     'BOARD_CHROME': ('Chrome or Chromium, for the quote drivers, page reading and the browser checks', 'found in the usual places'),
     'BOARD_SSH_CONFIG': ('the ssh config of a stress server you run with your own scripts', 'the first of BOARD_SSH_CONFIG_SEARCH'),
@@ -48,7 +49,7 @@ SETTINGS = {
 
 
 # (13 Dec) the settings the local file may give: plain data only (read_file below); every other setting is the environment's
-FROM_FILE = ('BOARD_OWNER_NAME', 'BOARD_LAN_ADDRESS', 'BOARD_LAN_NAME', 'BOARD_SHIP_TO', 'BOARD_CODEX_MODEL', 'BOARD_STRESS_HOST', 'BOARD_STRESS_ROOT',
+FROM_FILE = ('BOARD_OWNER_NAME', 'BOARD_LAN_ADDRESS', 'BOARD_LAN_NAME', 'BOARD_PUBLIC_HOST', 'BOARD_SHIP_TO', 'BOARD_CODEX_MODEL', 'BOARD_STRESS_HOST', 'BOARD_STRESS_ROOT',
              'BOARD_WORKSPACE', 'BOARD_WATCH_ROOTS', 'BOARD_SUPPLIER_CATALOG_UPSTREAM')          # (13 Dec: folders and an address that are only read, never run)
 
 
@@ -83,6 +84,7 @@ FILE = read_file()
 if 'BOARD_OWNER_NAME' in FILE: os.environ.setdefault('BOARD_OWNER_NAME', FILE['BOARD_OWNER_NAME'])
 if 'BOARD_LAN_ADDRESS' in FILE: os.environ.setdefault('BOARD_LAN_ADDRESS', FILE['BOARD_LAN_ADDRESS'])
 if 'BOARD_LAN_NAME' in FILE: os.environ.setdefault('BOARD_LAN_NAME', FILE['BOARD_LAN_NAME'])
+if 'BOARD_PUBLIC_HOST' in FILE: os.environ.setdefault('BOARD_PUBLIC_HOST', FILE['BOARD_PUBLIC_HOST'])
 if 'BOARD_SHIP_TO' in FILE: os.environ.setdefault('BOARD_SHIP_TO', FILE['BOARD_SHIP_TO'])
 if 'BOARD_CODEX_MODEL' in FILE: os.environ.setdefault('BOARD_CODEX_MODEL', FILE['BOARD_CODEX_MODEL'])
 if 'BOARD_STRESS_HOST' in FILE: os.environ.setdefault('BOARD_STRESS_HOST', FILE['BOARD_STRESS_HOST'])
@@ -152,6 +154,12 @@ def watch_roots():
     return out
 
 
+def public_host():
+    """the public name in lower case (BOARD_PUBLIC_HOST; https:// and a closing / are dropped), or '' when it is not a full host name"""
+    v = re.sub(r'^https://|/$', '', get('BOARD_PUBLIC_HOST').strip().lower())
+    return v if re.match(r'^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])$', v) else ''
+
+
 def ship_to():
     """the delivery country's two-letter code (BOARD_SHIP_TO), upper case, or ''"""
     v = get('BOARD_SHIP_TO').strip().upper()
@@ -178,7 +186,7 @@ def chrome():
     return ''
 
 
-RESOLVED = dict(BOARD_CAD_PYTHON=cad_python, BOARD_WORKSPACE=workspace, BOARD_OWNER_NAME=lambda: get('BOARD_OWNER_NAME'), BOARD_SHIP_TO=ship_to, BOARD_CHROME=chrome)
+RESOLVED = dict(BOARD_CAD_PYTHON=cad_python, BOARD_WORKSPACE=workspace, BOARD_OWNER_NAME=lambda: get('BOARD_OWNER_NAME'), BOARD_PUBLIC_HOST=public_host, BOARD_SHIP_TO=ship_to, BOARD_CHROME=chrome)
 
 
 def value(name):

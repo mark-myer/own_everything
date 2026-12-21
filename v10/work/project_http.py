@@ -524,7 +524,7 @@ def route(h, url, secret, lan):
             key = P.redeem(db, pid, code)
             db.commit()
             opened=P.authorized(db,pid,key,'workspace')
-            return h._send(200, {'next':workspace(pid) if opened else f'/p/{pid}/'}, extra={'Set-Cookie': f'project_phone={key}; Path=/p/{pid}/; Max-Age=2592000; HttpOnly; SameSite=Strict'})
+            return h._send(200, {'next':workspace(pid) if opened else f'/p/{pid}/'}, extra={'Set-Cookie': f'project_phone={key}; Path=/p/{pid}/; Max-Age=2592000; HttpOnly; SameSite=Strict' + ('; Secure' if h._public() else '')})
         can_design=bool(full)
         if not full:
             jar = SimpleCookie()
@@ -827,14 +827,15 @@ def route(h, url, secret, lan):
             if re.fullmatch(r'media/[0-9a-f]{20}', action):
                 return media(h, db, pid, action.split('/')[1], query.get('preview') == ['1'])
         elif action == 'invite' and not h._lan():
-            if not lan.ip or not lan.srv:
+            if not W.PUBLIC_HOST and (not lan.ip or not lan.srv):
                 return h._send(503, {'error':'Connect the Mac and phone to the same Wi-Fi and try again.'})
             ready=bool(design_available(db,pid) or db.execute('SELECT 1 FROM entry WHERE project=? LIMIT 1',(pid,)).fetchone())
             if pid==P.BOARD:
                 key,exp=W.pair_code()
                 return h._send(201,{'url':W.pair_links(key,lan.port,lan.ip)[0]+'&workspace=board','id':W._sha(key),'expires':exp,'mode':'dashboard'})
             key=P.access_key(db,pid,'workspace-invite' if ready else 'invite',1800);db.commit()
-            return h._send(201,{'url':f'http://{lan.ip}:{lan.port}/p/{pid}/connect#{key}','id':P.digest(key),'expires':int(time.time())+1800,'mode':'workspace' if ready else 'capture'})
+            base=f'https://{W.PUBLIC_HOST}' if W.PUBLIC_HOST else f'http://{lan.ip}:{lan.port}'
+            return h._send(201,{'url':f'{base}/p/{pid}/connect#{key}','id':P.digest(key),'expires':int(time.time())+1800,'mode':'workspace' if ready else 'capture'})
         elif action=='chat/stop' and can_design:
             # (12 Dec) the owner's STOP on the running turn: the worker ends it at its next safe point. (15 Dec) the whole project's agent work too,
             # also from the chat: its queued messages stop unrun and no turn starts by itself until the owner's next message or answer (project_queue.stop)
