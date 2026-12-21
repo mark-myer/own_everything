@@ -17,6 +17,11 @@ Only on your own computer, never in the repository:
   needs a token the dashboard puts into its own page at each start.
 - A phone on your Wi-Fi gets in only after you pair it with a one-time link (30 minutes, one use). Unpair it in Settings > Devices.
   `--no-lan` turns the Wi-Fi listener off.
+- With a password set (`python3 v10/work/log.py password`), the dashboard also opens over https from other addresses, through a tunnel or
+  reverse proxy on that computer. Signing in gives the same rights as sitting at it, for 30 days: choose a long password. Five wrong
+  tries from an address make it wait 5 minutes. Only the password's scrypt hash is kept, in the data folder. Remove a signed-in browser
+  in Settings > Devices; a new password signs all of them out. The proxy must keep the Host it was asked for: one that rewrites it to
+  `localhost` lets everyone in without the password.
 - Anything an agent wants to send out of your computer (a quote upload, a form on a shop's website), and a decision only you may take,
   waits in the approvals queue until you approve it. A quote driver never signs in, never orders and never pays.
 - In the dashboard's own chat, a shell command that changes something, and anything outside the repository, waits for your Allow in

@@ -541,15 +541,53 @@ def device_of(key):
     key = str(key or '')
     if not 20 <= len(key) <= 200: return None
     h = _sha(key)
-    return next((x for x in _devs()['devices'] if hmac.compare_digest(x['hash'], h)), None)
+    return next((x for x in _devs()['devices'] if hmac.compare_digest(x['hash'], h) and _current(x)), None)
 
 
-def device_alive(did): return any(x['id'] == did for x in _devs()['devices'])
+def _current(x): return not x.get('owner') or float(x.get('exp') or 0) > time.time()          # (a sign-in ends after SIGNIN_S; a paired device stays)
+
+
+def device_alive(did): return any(x['id'] == did and _current(x) for x in _devs()['devices'])
+
+
+# ---------------- THE PASSWORD: signs the owner in from any https address in front of this computer (a tunnel, a reverse proxy). Only its scrypt hash is kept
+PASSWORD = os.path.join(DATA, 'password.json'); PASSWORD_MIN = 12; SIGNIN_S = 30 * 86400
+
+
+def _scrypt(password, salt): return hashlib.scrypt(password.encode(), salt=salt, n=2 ** 15, r=8, p=1, maxmem=64 * 1024 * 1024).hex()
+
+
+def password_on(): return os.path.isfile(PASSWORD)
+
+
+def password_set(password):
+    """a new password (None: none, so only this computer and paired devices get in); every browser signed in with the one before is signed out"""
+    if password is not None and not PASSWORD_MIN <= len(password) <= 200: raise ValueError('a password of %d to 200 characters' % PASSWORD_MIN)
+    with _devlock():
+        if password is None:
+            if password_on(): os.remove(PASSWORD)
+        else:
+            salt = secrets.token_bytes(16); tmp = PASSWORD + '.tmp'
+            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f: json.dump(dict(salt=salt.hex(), hash=_scrypt(password, salt)), f)
+            os.replace(tmp, PASSWORD)
+        d = _devs(); d['devices'] = [x for x in d['devices'] if not x.get('owner')]; _devsave(d)
+
+
+def sign_in(password, name, ip):
+    """the right password -> (a signed-in browser, its key), as a paired device but with the owner's rights, for SIGNIN_S; else None"""
+    with _devlock():          # (one at a time: a burst of tries cannot fill the memory, and a password changed meanwhile signs nobody in)
+        p = _read(PASSWORD, None)
+        if not isinstance(p, dict) or not p.get('hash') or not 1 <= len(password) <= 200: return None
+        if not hmac.compare_digest(_scrypt(password, bytes.fromhex(p['salt'])), p['hash']): return None
+        key = secrets.token_urlsafe(32); now = round(time.time(), 1)
+        dev = dict(id=secrets.token_hex(4), hash=_sha(key), name=_line(name, 60) or 'browser', ip=_line(ip, 60), t=now, seen=now, owner=True, exp=now + SIGNIN_S)
+        d = _devs(); d['devices'] = [x for x in d['devices'] if _current(x)] + [dev]; _devsave(d)
+    return dev, key
 
 
 def devices():
     """the paired devices {id, name, ip, t (paired), seen (last request, to 10 minutes)}, without their hashes"""
-    return [{k: v for k, v in x.items() if k != 'hash'} for x in _devs()['devices']]
+    return [{k: v for k, v in x.items() if k != 'hash'} for x in _devs()['devices'] if _current(x)]
 
 
 def device_seen(did, t, ip):
@@ -607,9 +645,9 @@ def local_name():
     return _NET['name']
 
 
-def pair_links(code, port=PORT, ip=None):
-    """the pairing link with the Wi-Fi address and with the Bonjour name (one code: whichever opens first pairs)"""
-    return ['http://%s:%d/pair?code=%s' % (ip or wifi_ip() or HOME_IP or local_name(), port, code), 'http://%s:%d/pair?code=%s' % (local_name(), port, code)]
+def pair_links(code, port=PORT, ip=None, public=''):
+    """the pairing link with the public address it was asked for by (public: https://name, from a signed-in browser), with the Wi-Fi address and with the Bonjour name (one code: whichever opens first pairs)"""
+    return (['%s/pair?code=%s' % (public, code)] if public else []) + ['http://%s:%d/pair?code=%s' % (ip or wifi_ip() or HOME_IP or local_name(), port, code), 'http://%s:%d/pair?code=%s' % (local_name(), port, code)]
 
 
 # ---------------- (6 Dec) the JOB REGISTRY: data/jobs/<id>.json, written by whoever starts a job, with its tags, AT CREATION (the dashboard only reads it) ----------------
