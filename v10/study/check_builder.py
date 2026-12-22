@@ -50,6 +50,7 @@ CAD_CHECKS = [
     "process_rules",          # manufacturing rules for 3D printing and CNC milling: known parts give known verdicts, and nothing unmeasured passes
     "process_measuring",          # undercuts a side cutter reaches warn and closed-in surfaces fail; the milling size by material; one slow part holds up no other
     "cad_engine",          # (every cache of what the kernel makes names the CadQuery and OCP versions: another engine never gets its shapes)
+    "step_import",          # (the owner's existing CAD project comes in from a STEP file, is edited, and its fit is measured, on known answers)
     "exports",          # (a project's whole model and one part as STEP, STL, 3MF and GLB, read back by other readers)
     "chat_view",          # (parts put on a message carry the view they were seen in, to the agent; its render draws that view as the page did)
     "chat_view_words",          # (that render puts no words of its own on the screen, and names what it could not draw)

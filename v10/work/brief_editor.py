@@ -62,6 +62,7 @@ class IncompleteMedia(ValueError):
 
 def file_text(source, limit=40000):
     """(13 Dec) an attached file that is not a picture or a video, for the brief agent: a PDF's text, a text file as it is, else that it cannot be read"""
+    import step_import
     path=P.ROOT/'media'/source['id'];name=source.get('text') or 'the file'
     try:
         if source.get('mime')=='application/pdf':
@@ -69,6 +70,9 @@ def file_text(source, limit=40000):
             text=poppler('pdftotext','-layout','-l','40',path,'-').decode(errors='replace')
         elif str(source.get('mime','')).startswith('text/') or source.get('mime') in ('application/json','application/xml'):
             with path.open('rb') as f:text=f.read(limit*4).decode(errors='replace')
+        elif step_import.is_step(path):
+            names,count=step_import.product_names(path)
+            return name+' · the owner\'s existing CAD project (STEP): the project agent imports its parts with their exact shapes. '+str(count)+' named: '+', '.join(names)
         else:return name+' ('+str(source.get('mime'))+'): this kind of file cannot be read here.'
     except (OSError,ValueError,subprocess.SubprocessError) as exc:
         return name+': could not be read ('+str(exc)[:160]+').'

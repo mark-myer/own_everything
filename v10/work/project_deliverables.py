@@ -361,8 +361,21 @@ def item(key, label, ok, detail='', fix='', na=False, rows=None):
     return dict(key=key, label=label, ok=bool(ok), na=na, detail=W._line(detail, 900), fix=W._line(fix, 400), rows=(rows or [])[:12])
 
 
+def came_imported(doc):
+    """the design came in from the owner's own STEP file: it is the concept, and its unchanged parts owe no drawing, file, price or guide"""
+    import step_import
+    return any(step_import.imported(p) for p in doc['parts'].values())
+
+
+def owed(parts):
+    import step_import
+    return {k: p for k, p in parts.items() if not step_import.untouched(p)}
+
+
 def check_concept(db, pid, doc):
     import project_concepts
+    if came_imported(doc):
+        return item('concept', 'Concept step', True, 'The owner\'s own imported design.', na=True)
     if not doc['parts']:
         return item('concept', 'Concept step', True, 'No CAD yet.', na=True)
     record_ = project_concepts.latest(db, pid)
@@ -394,9 +407,9 @@ def check_questions(db, pid):
 
 
 def check_drawings(db, pid, rid, doc):
-    parts = made(doc)
+    parts = owed(made(doc))
     if not parts:
-        return item('drawings', 'Drawings of made parts', True, 'No made part (bought parts only).', na=True), {}
+        return item('drawings', 'Drawings of made parts', True, 'No made part to draw (bought or unchanged imported parts only).', na=True), {}
     missing, seen = [], {}
     for key, part in parts.items():
         sig = part_signature(part)
@@ -412,7 +425,7 @@ def check_drawings(db, pid, rid, doc):
 
 
 def check_exports(db, pid, rid, doc, seen):
-    parts = made(doc)
+    parts = owed(made(doc))
     if not parts:
         return item('exports', 'Fabrication files', True, 'No made part.', na=True)
     rows = []
@@ -436,6 +449,8 @@ def check_exports(db, pid, rid, doc, seen):
 def check_guide(db, pid, rid, doc):
     if pid == P.BOARD or not rid or not assembly(doc, pid, rid):
         return item('guide', 'Assembly guide', True, 'A single part: no assembly guide.', na=True)
+    if came_imported(doc) and not doc.get('guide'):
+        return item('guide', 'Assembly guide', True, 'An imported design: a guide is made when the owner asks for one.', na=True)
     folder, _ = cad.assembly_cache(pid, rid)
     import guide_jobs
     status = {}
@@ -484,9 +499,9 @@ def covers(region, country):
 
 
 def check_bom(db, pid, rid, doc):
-    parts = masters(doc)
+    parts = owed(masters(doc))
     if not parts:
-        return item('bom', 'Bill of materials', True, 'No CAD parts yet.', na=True), None
+        return item('bom', 'Bill of materials', True, 'No CAD parts to price yet.', na=True), None
     ensure(db)
     lines = {r['component']: json.loads(r['data']) for r in db.execute('SELECT * FROM bom_line WHERE project=?', (pid,))}
     dest = destination(db, pid)          # (12 Dec: the example board's too: Settings > Delivery, else BOARD_SHIP_TO)

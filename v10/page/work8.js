@@ -909,10 +909,12 @@
     if (atEnd || CHAT.end || !CHAT.scrolled) { el.scrollTop = el.scrollHeight; CHAT.scrolled = true; }
   }
   var mediaQueue=[],sending=false;
+  function isModel(name){return /\.(step|stp)$/i.test(name||'');}
   function mediaPreview(item){
     if(item.preview)return Promise.resolve(item.preview);
     return new Promise(function(resolve){
       var video=item.file.type.startsWith('video/') || /\.(mov|mp4|webm|m4v)$/i.test(item.file.name);
+      if(isModel(item.file.name)){resolve(null);return;}          // (a STEP file has no picture)
       var player=video?document.createElement('video'):new Image(),done=false,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),index=0,times=[];
       var timer=setTimeout(function(){finish(null);},9000);
       function finish(value){
@@ -1014,7 +1016,7 @@
     $('chattach').onclick=function(){$('chat-files').click();};
     $('chat-files').onchange=function(){
       $('compose-status').textContent='';
-      for(var file of this.files){if(!space())break;if(file.size>1024**3){$('compose-status').textContent='Choose a file up to 1 GiB.';break;}mediaQueue.push({file:file,url:URL.createObjectURL(file)});}
+      for(var file of this.files){if(!space())break;if(file.size>1024**3){$('compose-status').textContent='Choose a file up to 1 GiB.';break;}if(isModel(file.name)&&!project){$('compose-status').textContent='Send a STEP file in one of your own projects.';continue;}mediaQueue.push({file:file,url:URL.createObjectURL(file)});}
       this.value='';snapChips();
     };
     $('chsn').onclick=function(e){
@@ -1086,7 +1088,7 @@
     var chip=function(content,name,attr){return '<span class="sn" title="'+esc(name)+'">'+content+'<button type="button" '+attr+(sending?' disabled':'')+' aria-label="Remove '+esc(name)+'">×</button></span>';};
     c.innerHTML=TCHIPS.map(chipHTML).join('')+(featureRef?chip('<span>'+esc(featureRef.component+' / '+featureRef.feature+' · r'+featureRef.revision)+'</span>','CAD feature','data-feature'): '')+SNAPS.map(function(s,i){return chip('<img alt="3D snapshot" src="'+s.url+'">','3D snapshot','data-sn="'+i+'"');}).concat(mediaQueue.map(function(m,i){
       var isVideo=m.file.type.startsWith('video/')||/\.(mp4|mov|webm|m4v)$/i.test(m.file.name);
-      return chip((isVideo?'<video muted playsinline preload="metadata" src="'+m.url+'"></video>':'<img alt="" src="'+m.url+'">')+'<span>'+esc(m.file.name)+'</span>',m.file.name,'data-media="'+i+'"');
+      return chip(isModel(m.file.name)?'<span>'+esc(m.file.name)+'</span>':(isVideo?'<video muted playsinline preload="metadata" src="'+m.url+'"></video>':'<img alt="" src="'+m.url+'">')+'<span>'+esc(m.file.name)+'</span>',m.file.name,'data-media="'+i+'"');
     })).join('');
     stopSync();          // (15 Dec: an attachment waiting to be sent: SEND, not STOP)
   }

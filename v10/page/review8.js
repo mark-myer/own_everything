@@ -5266,7 +5266,7 @@
   // fixed or editable sizes, shared features, drawing notes, where it mounts and how it is held) ----
   const FEATURE_SIZES={hole:{x:10,y:10,diameter:5},boss:{x:0,y:0,diameter:8,height:2,top:true},counterbore:{x:10,y:10,diameter:8,depth:2,top:true},
     chamfer:{face:'top',size:1},fillet:{face:'top',size:1},countersink:{x:10,y:10,diameter:10,depth:2,top:true}};
-  const FEATURE_NAMES={hole:'Through hole',boss:'Cylindrical boss',counterbore:'Counterbore',chamfer:'Chamfer',fillet:'Fillet',countersink:'Countersink'};
+  const FEATURE_NAMES={import:'Imported shape',hole:'Through hole',boss:'Cylindrical boss',counterbore:'Counterbore',chamfer:'Chamfer',fillet:'Fillet',countersink:'Countersink'};
   let sheetDialog=null;
   async function componentSheet(id,focusIndex){
     const state=PROJECT?null:await revisionRows();          // (round 2: the board's sheet too, at the revision its timeline reads; editable at its head)
