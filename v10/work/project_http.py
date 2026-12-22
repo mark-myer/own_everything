@@ -148,8 +148,13 @@ def message_assets(payload, text_limit, pid=P.BOARD):
             if not isinstance(item, dict) or not re.fullmatch(r'[0-9a-f]{20}', str(item.get('id', ''))):
                 raise ValueError('Invalid attachment.')
             eid = item['id']
-            row = db.execute("SELECT mime,content FROM entry WHERE id=? AND project=? AND kind='media'", (eid,pid)).fetchone()
+            row = db.execute("SELECT mime,content,kind FROM entry WHERE id=? AND project=? AND kind IN ('media','file')", (eid,pid)).fetchone()
             original = P.ROOT / 'media' / eid
+            import step_import
+            if row is not None and row['kind']=='file':          # (the owner's existing CAD: the agent imports it by its id)
+                if not step_import.is_step(original):raise ValueError('Send pictures, videos or STEP files (.step, .stp) here.')
+                lines.append(f"CAD file attached: {' '.join(row['content'].split())[:160]} (STEP, import_model id {eid})")
+                continue
             if row is None or not original.is_file():
                 raise ValueError('Attachment unavailable. Select it again.')
             path = original.with_suffix('.original'+MEDIA_EXTENSIONS[row['mime']])

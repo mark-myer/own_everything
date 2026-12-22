@@ -17,7 +17,7 @@ TOOL_PHASE = {
     'brief_source': 'researching', 'reference': 'researching', 'read_page': 'researching', 'guide': 'researching', 'sourcing': 'researching',
     'product_document': 'researching', 'destination': 'researching', 'playbook': 'researching', 'WebSearch': 'researching', 'WebFetch': 'researching',
     'concept': 'concept',
-    'design': 'CAD', 'component': 'CAD', 'edit': 'CAD', 'design_step': 'CAD', 'assembly_guide': 'CAD',
+    'design': 'CAD', 'component': 'CAD', 'edit': 'CAD', 'design_step': 'CAD', 'import_model': 'CAD', 'assembly_guide': 'CAD',
     'check': 'checks', 'calculate': 'checks', 'review': 'checks', 'static_study': 'checks', 'inspect_export': 'checks', 'print_plan': 'checks',
     'deliverables': 'checks',
 }
@@ -26,7 +26,7 @@ TOOL_LABEL = {
     'questions': 'Questions', 'approval': 'Approval queue', 'brief_source': 'Read the brief', 'reference': 'Look at a reference',
     'read_page': 'Read a web page', 'guide': 'Read a supplier guide', 'sourcing': 'Find shops', 'product_document': 'Read a product document',
     'destination': 'Set the destination', 'playbook': 'Read the playbook', 'WebSearch': 'Web search', 'WebFetch': 'Read a web page',
-    'concept': 'Concepts', 'design': 'Read the CAD model', 'component': 'Read a component', 'edit': 'CAD change', 'design_step': 'Design step', 'assembly_guide': 'Assembly guide',
+    'concept': 'Concepts', 'design': 'Read the CAD model', 'component': 'Read a component', 'edit': 'CAD change', 'design_step': 'Design step', 'import_model': 'Import the CAD project', 'assembly_guide': 'Assembly guide',
     'check': 'Check', 'calculate': 'Calculation', 'review': 'Assembly and BOM review', 'static_study': 'Stress study',
     'inspect_export': 'Inspect an export', 'print_plan': 'Plan print beds', 'deliverables': 'Definition of done',
 }
@@ -36,7 +36,7 @@ RETRY_NOUN = {
     'questions': 'the questions', 'approval': 'an approval request', 'brief_source': 'a look at the brief', 'reference': 'a look at a reference',
     'read_page': 'a web page', 'guide': 'a supplier guide', 'sourcing': 'a shop search', 'product_document': 'a product document',
     'destination': 'the destination', 'playbook': 'the playbook', 'WebSearch': 'a web search', 'WebFetch': 'a web page', 'concept': 'the concepts',
-    'design': 'a model read', 'component': 'a component read', 'edit': 'a CAD change', 'design_step': 'a design step', 'assembly_guide': 'the assembly guide',
+    'design': 'a model read', 'component': 'a component read', 'edit': 'a CAD change', 'design_step': 'a design step', 'import_model': 'the CAD import', 'assembly_guide': 'the assembly guide',
     'check': 'a check', 'calculate': 'a calculation', 'review': 'the assembly and BOM review', 'static_study': 'a stress study',
     'inspect_export': 'an export check', 'print_plan': 'the print plan', 'deliverables': 'the definition of done', 'render': 'a render', 'zoom': 'a zoom',
     'web_image': 'a web image', 'suppliers': 'a supplier lookup', 'component_status': 'a component status', 'manufacturing_method': 'a manufacturing method', 'printing': 'a printing step',

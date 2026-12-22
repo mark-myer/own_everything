@@ -174,6 +174,15 @@ def placed_rows(features,notes,sketches,meta,raw,feature,history,i,authored,box,
             where=located(start,axis,box)
             if where:features.append((len(features)+1,*where,text+' · recognized from the solid'))
             else:features.append((len(features)+1,'3D',start[0]-box.xmin,start[1]-box.ymin,text+' · starts at '+point_text(start)))
+    elif kind=='import':
+        notes.append(f"{fid} · exact shape imported from the owner's STEP file; bores and round bosses located from the solid")
+        from solid_dimensions import cylinders
+        for c in cylinders(entry['items'][0]['tool']):
+            axis=list(c['axis']);start=list(c['start'])
+            text=('Bore Ø' if c['bore'] else 'Round boss Ø')+n(2*c['radius'])+' × '+n(c['length'])+' long · axis '+face_name(axis).lstrip('+')
+            where=located(start,axis,box)
+            if where:features.append((len(features)+1,*where,text+' · recognized from the solid'))
+            else:features.append((len(features)+1,'3D',start[0]-box.xmin,start[1]-box.ymin,text+' · starts at '+point_text(start)))
     elif kind in ('fillet','chamfer'):
         size=('R'+n(a['size'])) if kind=='fillet' else n(a['size'])+' × 45°'
         notes.append(f"{fid} · {kind} {size} on {entry.get('edges',0)} edges: "+'; '.join(selector_text(s,authored) for s in feature['edges']))

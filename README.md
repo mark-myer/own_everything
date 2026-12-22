@@ -83,6 +83,14 @@ The agent runs on your own account. For Claude, set `ANTHROPIC_API_KEY` to your 
 describes. To use Codex instead, install the Codex command line, sign in to it, and pick Codex when you create the project
 (`BOARD_CODEX_BIN` if it is somewhere unusual). A new project's agent starts with Send; after that, write to it in the project's chat.
 
+### Bring in a CAD project you already have
+
+Export it from your CAD program as STEP (`.step` or `.stp`; one file of the whole assembly keeps every part in its place), choose the file on
+the New project page and write what you want, for example "Check how these parts fit together". The agent imports every part with its exact
+shape, measures overlaps, gaps, pins in holes and holes that do not line up, and changes the parts you ask it to. In an open project,
+attach the file in the chat. A STEP file holds finished shapes, not the sketches and history of your CAD program; mesh files (STL, 3MF, OBJ)
+cannot be imported.
+
 ### What else the tools use
 
 | | macOS (Homebrew) | Linux (Debian, Ubuntu) |

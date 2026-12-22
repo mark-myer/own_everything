@@ -66,13 +66,13 @@ def cylinders(shape):
         normal=np.array(face.normalAt(cq.Vector(*point)).toTuple())   # outward, at a point on the surface (not the centroid on the axis)
         radial=point-(origin+axis*np.dot(point-origin,axis))
         bore=bool(np.dot(normal,radial)<0)
-        ends=[float(np.dot(np.array(v.toTuple())-origin,axis)) for v in face.Vertices()]
+        ends=[float(np.dot(np.array(v.toTuple()),axis)) for v in face.Vertices()]          # (along the axis from base, as start reads them)
         if len(ends)>=2 and max(ends)-min(ends)>1e-9:
             lo,hi=min(ends),max(ends)
         else:
             bounds=face.BoundingBox()
             corners=np.array([[x,y,z] for x in (bounds.xmin,bounds.xmax) for y in (bounds.ymin,bounds.ymax) for z in (bounds.zmin,bounds.zmax)])
-            along=(corners-origin)@axis
+            along=corners@axis
             lo,hi=float(along.min()),float(along.max())
         base=origin-axis*np.dot(origin,axis)   # the axis point nearest the STEP origin
         for item in found:

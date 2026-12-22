@@ -17,9 +17,9 @@ FIELDS = {'block':{'width','depth','height'},'cylinder':{'diameter','height'},'p
           'chamfer':{'face','size'},'fillet':{'face','size'},
           'pocket':{'rings','depth','top'},'revolve':{'rings'},'sweep':set(),'shell':{'thickness'},
           'linear_pattern':{'count','spacing'},'circular_pattern':{'count','angle'},'mirror':set(),
-          'combine':set(),'script':set()}
+          'combine':set(),'script':set(),'import':set()}
 LEGACY = {'block','cylinder','profile','pad','boss','counterbore','hole','countersink','chamfer','fillet'}
-BASE_ONLY = {'block','cylinder','profile'}
+BASE_ONLY = {'block','cylinder','profile','import'}
 STARTS = BASE_ONLY | {'revolve','sweep','script'}
 PATTERNABLE = {'hole','boss','counterbore','countersink','pad','pocket','revolve','sweep','combine','script',
                'linear_pattern','circular_pattern','mirror'}
@@ -32,8 +32,9 @@ KEYS = {'block':{'plane'},'cylinder':{'plane'},'profile':{'plane'},'pad':{'plane
         'boss':{'plane'},'counterbore':{'plane'},'countersink':{'plane'},'hole':{'plane','thread'},
         'chamfer':{'edges'},'fillet':{'edges'},'revolve':{'plane','op'},'sweep':{'path','op'},'shell':{'faces'},
         'linear_pattern':{'of','direction'},'circular_pattern':{'of','axis'},'mirror':{'plane','of'},
-        'combine':{'op','tool','plane'},'script':{'source','op','plane'}}
+        'combine':{'op','tool','plane'},'script':{'source','op','plane'},'import':{'model'}}
 NEW_KEYS = set().union(*KEYS.values())
+IMPORT_MODEL = re.compile(r'^[a-z0-9-]{1,64}/[0-9a-f]{64}$')          # an imported solid's file: <project>/<sha256> (step_import.py)
 SCRIPT_NAME = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$')
 SCRIPT_RESERVED = {'cq','cadquery','math','np','numpy','params','result','show_object','debug'}
 
@@ -199,6 +200,8 @@ def check_keys(f,first,earlier,dim):
             raise ValueError(f'Feature {key}: a script needs source, CadQuery Python up to 20000 characters that assigns result.')
         import cad_script
         cad_script.check_source(f['source'],f['args'])
+    if kind=='import' and not (isinstance(f.get('model'),str) and IMPORT_MODEL.fullmatch(f['model'])):
+        raise ValueError(f'Feature {key}: import_model makes this feature from a STEP file; keep its model exactly as saved.')
     if kind=='hole' and 'top' in f['args'] and 'depth' not in f['args']:raise ValueError(f'Feature {key}: top chooses the side of a blind hole; add depth or remove top.')
 
 
@@ -277,7 +280,7 @@ def resolve_keys(f,number,index):
         if 'xDir' in p:r['xDir']=unit(p['xDir'])
         if 'offset' in p:r['offset']=number(p['offset'])
         out['plane']=r
-    for k in ('thread','op','source'):
+    for k in ('thread','op','source','model'):
         if k in f:out[k]=f[k]
     if 'of' in f:out['of']=[index[i] for i in f['of']]
     if 'direction' in f:out['direction']=axis(f['direction'])
@@ -361,6 +364,11 @@ GUIDE = dict(
             'Only import cadquery (as cq), math and numpy; cq, math and np are already defined. args are named numeric parameters, '
             'available as variables and in params; they are editable dimensions and drawing values. Assign result (a Workplane or Solid) in mm. '
             'It may start the component or, with op add or cut, act as a tool placed by plane (script X, Y, Z map to plane x, normal x x, normal).'),
+    imported=('An import feature holds the exact solid of a part from the owner\'s STEP file (import_model makes it; never write or change one). It has no dimensions '
+              'of its own: list its faces first (static_study listFaces: centres, normals, axes, radii, in local mm) and render it, then add features after it with edit.kind=append. '
+              'To move, resize or remove an existing hole, fill it with a combine add of a cylinder of exactly its diameter and depth on its axis, then cut the new one; '
+              'to take material off use pocket or combine cut, to add it use pad, boss or combine add. A change that would replace most of the shape: '
+              'rebuild the part with native features at the measured sizes, and compare it with the import (check) before the import goes.'),
     check=('After each geometry edit call render for the saved revision (iso and views; section through bores and seats) and look: '
            'round features must look round, every feature must sit on the intended face. Use zoom on renders and photos to check details.'),
 )

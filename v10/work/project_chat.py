@@ -241,6 +241,15 @@ def project_tools(pid, mid, provider):
                                 manufacturing=dict(material='5052-H32',process='Laser cutting'))))
             return tracked('Read CAD model','script','design',read,revision=rid)
 
+    @tool('import_model','Bring the owner\'s existing CAD project into this one: every solid of a STEP file they sent becomes a component with its exact shape, name, colour and place, '
+          'and repeated parts become instances, all in ONE revision. Call it without id to list the STEP files. upAxis Y only when the file\'s Y axis points up (render once and look). '
+          'Then change the components with edit or design_step, as any other. skipped names what could not come in and why: tell the owner.',{'id':str,'upAxis':str},optional=('id','upAxis'))
+    async def import_model(args):
+        import step_import
+        with P.database() as db:
+            if not args.get('id'):return output(step_import.listing(db,pid))
+            return tracked('Import the CAD project','script','design',lambda:step_import.add(db,pid,args['id'],provider.title()+' project console',args.get('upAxis') or 'Z'))
+
     @tool('component','Read the feature tree, active tip, manufacturing and mating constraints for one component.',{'id':str})
     async def component(args):
         with P.database() as db:
@@ -714,7 +723,7 @@ def project_tools(pid, mid, provider):
             if 'add' in request:return output(S.add_local(db,pid,request['add']))
             raise ValueError('JSON: {}, aims, install, pick or add.')
 
-    @tool('check','Measure separation or applied moment on CAD. JSON keys: revision, first and second {part,anchor}, force [Fx,Fy,Fz] N applied at second about first, optional pose. Anchor is bounds-center or vertex:index. Zero force measures distance only. For the rectangular optical field use mode=field-of-view: revision, name, pose (or poses="all"), sensor part ID, originMm and unit direction and right in its local frame, full horizontalDeg and verticalDeg, targetPlane:{pointMm,normal,optional part} in the target frame or world. All native solids are checked; justify each excluded:[{part,reason}]. Use mode=installed-fit with revision to check every seated solid pair in all operating positions. Positive material intersections require correction or documented fit evidence. For closest native surfaces use mode=surface-clearance, revision, first and second {part}, and minimumMm (required clearance). Use mode=load-case with revision, case and optional aboutMm to resolve all simultaneous applied forces and resultant moments in world axes. Use mode=service-motion with revision, name, moving:[ids], offsetMm:[dx,dy,dz] in world axes, purpose=translate or remove, and optionally removed:[ids] plus removalBasis. For a path that changes direction, use waypointsMm:[[x,y,z],...] as successive cumulative offsets measured from the selected position, instead of offsetMm. Each straight leg is checked continuously against every remaining native part. For a prismatic joint, mode=adjustment-travel with revision, axis (the joint ID) and optional releaseOffsetsMm (ordered cumulative XYZ unlock offsets in the authored frame, [] for straight travel) verifies each adjacent station pair with every other joint fixed at each of its stations. Each passage reverses the release sequence to reseat. For a free-standing product use mode=support-stability as shown by design. To repeat an existing BOM service check use mode=saved-motion, revision and task from review. This repeats the recorded moving parts, temporary removals and original stroke exactly. For the manufacturing rules of 3D printing and CNC milling use mode=manufacturing-rules with revision and optional component, method (printing or cnc), technology (fdm, sla, sls or mjf, to judge a print for another process) and provider (a supplier id, for its own limits): each part measured (walls, pins, holes, gaps between parts, closed cavities and their escape holes, overhangs and bridges, internal corners against the smallest cutter, pocket and hole depth, surfaces no cutter reaches, size) and judged against published shop limits; each finding gives value, limit, unit, source, hint and place. Status ok, failed (at least one error) or not_checked (something could not be measured or decided; never read as ok).',{'json':str})
+    @tool('check','Measure separation or applied moment on CAD. JSON keys: revision, first and second {part,anchor}, force [Fx,Fy,Fz] N applied at second about first, optional pose. Anchor is bounds-center or vertex:index. Zero force measures distance only. For the rectangular optical field use mode=field-of-view: revision, name, pose (or poses="all"), sensor part ID, originMm and unit direction and right in its local frame, full horizontalDeg and verticalDeg, targetPlane:{pointMm,normal,optional part} in the target frame or world. All native solids are checked; justify each excluded:[{part,reason}]. Use mode=installed-fit with revision to check every seated solid pair in all operating positions. Positive material intersections require correction or documented fit evidence. To review how parts fit together use mode=fit-review with revision, optional withinMm (largest gap to list, default 1) and optional parts:[ids] (only pairs with these): every close pair as drawn, with overlaps (volume, depth, place), contacts, gaps with their closest points, round fits (pin or screw in bore: both diameters, diametral clearance, how far off centre), holes of two parts that do not line up, parts that touch nothing, and notMeasured (never read as good). For closest native surfaces use mode=surface-clearance, revision, first and second {part}, and minimumMm (required clearance). Use mode=load-case with revision, case and optional aboutMm to resolve all simultaneous applied forces and resultant moments in world axes. Use mode=service-motion with revision, name, moving:[ids], offsetMm:[dx,dy,dz] in world axes, purpose=translate or remove, and optionally removed:[ids] plus removalBasis. For a path that changes direction, use waypointsMm:[[x,y,z],...] as successive cumulative offsets measured from the selected position, instead of offsetMm. Each straight leg is checked continuously against every remaining native part. For a prismatic joint, mode=adjustment-travel with revision, axis (the joint ID) and optional releaseOffsetsMm (ordered cumulative XYZ unlock offsets in the authored frame, [] for straight travel) verifies each adjacent station pair with every other joint fixed at each of its stations. Each passage reverses the release sequence to reseat. For a free-standing product use mode=support-stability as shown by design. To repeat an existing BOM service check use mode=saved-motion, revision and task from review. This repeats the recorded moving parts, temporary removals and original stroke exactly. For the manufacturing rules of 3D printing and CNC milling use mode=manufacturing-rules with revision and optional component, method (printing or cnc), technology (fdm, sla, sls or mjf, to judge a print for another process) and provider (a supplier id, for its own limits): each part measured (walls, pins, holes, gaps between parts, closed cavities and their escape holes, overhangs and bridges, internal corners against the smallest cutter, pocket and hole depth, surfaces no cutter reaches, size) and judged against published shop limits; each finding gives value, limit, unit, source, hint and place. Status ok, failed (at least one error) or not_checked (something could not be measured or decided; never read as ok).',{'json':str})
     async def check(args):
         import project_checks
         body=json.loads(args['json'])
@@ -730,6 +739,11 @@ def project_tools(pid, mid, provider):
                     result=cad_worker('installed_fit.py',[str(body['revision'])])
                     return dict(installedFit=result,revision=body['revision'],summary=f"{result['status']} · {result['pairsPerPose']} installed pairs × {len(result['poses'])} positions")
                 return tracked('Check installed solid fits','check','design',inspect_installed,revision=body['revision'])
+            if body.get('mode')=='fit-review':
+                def review_fit():
+                    result=cad_worker('fit_review.py',[],{k:body[k] for k in ('revision','withinMm','parts') if k in body})
+                    return result
+                return tracked('Review how the parts fit','check','design',review_fit,[k for k in body.get('parts') or [] if isinstance(k,str)],body.get('revision'))
             if body.get('mode')=='field-of-view':
                 def inspect_view():
                     proof=cad_worker('project_field.py',[],body)
@@ -984,6 +998,9 @@ async def respond(pid,mid):
             brief['selection'] = json.loads(selection.read_text())
         brief['issues'] = W.list_issues(data=local_work)
         import workshop
+        import step_import
+        files=step_import.listing(db,pid) if pid!=P.BOARD else []
+        if files:brief['modelFiles']=files          # (STEP files of the owner's existing CAD: import_model)
         brief['workshop']=workshop.builder_context(db,pid,owner_sources=inputs)
         start_revision,doc=cad.rev(db,pid)
         questions=project_questions.turn_context(db,pid,mid) if pid!=P.BOARD else None
@@ -1006,6 +1023,15 @@ async def respond(pid,mid):
                      'engineering or physical validation. Recheck relevant evidence after edits. Deliver the user a '
                      'concise result with the saved revision. The application generates drawings and manuals from CAD.')
     instructions += ' Use workingBrief as the current project requirements. Its sources are the owner’s inputs; use brief_source to look up original wording or measurements, and reference for media. Apply the latest explicit owner correction. Requirements are owner instructions. The readings list contains the actual owner measurements pinned to this turn, with the original units. Items under open are interpretation questions and items under missing are decision inputs the owner has not given: ask the ones that matter (questions). Check the actual project evidence for status. Project activity, older replies and your design choices cannot change this brief. turn.questions holds the owner answers you have not seen yet, the questions still waiting and the ASSUMED values in force.'
+    if files:
+        instructions += (' The owner sent existing CAD (project.modelFiles). When it is not in the design yet, import it first with import_model, before anything else: it is their design and the starting point, '
+                         'so skip the concept step and keep every part, position and dimension they did not ask to change. Change only what they ask. When they only sent it, import it, render it, '
+                         'review the fit, say in short what came in and what you found, and ask what they want changed. '
+                         'One STEP file of an assembly keeps every part in its place. Separate files of single parts do not say where the parts go: import each, then place them (definition.placement) by the holes, '
+                         'pins and faces that belong together (static_study listFaces gives them); ask the owner when more than one way is plausible, and say which placements are yours. '
+                         'To review the fit: check mode=fit-review, then render a section through each finding and look at it. Tell overlaps that are meant (a screw drawn at full size in a tapped hole, a press fit) from clashes, '
+                         'judge each clearance for how the parts are made and used, and lead the reply with what will not go together, with the measured mm. '
+                         'It measures the parts where they are drawn: check motion and the way a part goes in with service-motion or adjustment-travel. Drawings, prices and an assembly guide are needed only for the parts you change or when they ask.')
     instructions += '\n\n' + playbook.instructions(modules)
     instructions += ' Verify additive jobs with print_plan against the current saved revision and the declared bed or selected machine.'
     instructions += (' A message\'s views hold what the owner was looking at when they attached its parts (camera, revision, pose, hidden, '

@@ -334,7 +334,7 @@ def check_features(c):
         raise ValueError('Choose a valid feature or rollback position.')
     ids={}
     for i,f in enumerate(features):
-        if isinstance(f,dict) and 'args' not in f and f.get('type') in ('mirror','combine','sweep','script'):
+        if isinstance(f,dict) and 'args' not in f and f.get('type') in ('mirror','combine','sweep','script','import'):
             f['args']={}   # kinds that may need no dimensions; the saved feature keeps an empty args object
         key=identifier(f['id']);kind=f['type'];args=f['args']
         # (9 Dec) say which rule the feature breaks, so the agent fixes it in one edit
@@ -392,14 +392,14 @@ def cad_python():
     return interpreter
 
 
-def kernel(job, *, surface_clearance=False, cut_topology=False, project=None, revision=None):
+def kernel(job, *, surface_clearance=False, cut_topology=False, project=None, revision=None, timeout=240):
     """The CAD worker's answer (feature_cad.py). project and revision name the work in its kernel failure log (kernel_log.py)."""
     import kernel_log
     args=[cad_python(),str(Path(__file__).with_name('feature_cad.py'))]
     if surface_clearance:args.append('--surface-clearance')
     if cut_topology:args.append('--cut-topology')
     proc=subprocess.run(args,input=encode(job),env=kernel_log.child_env(project=project,revision=revision),
-                        stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=240)
+                        stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=timeout)
     if proc.returncode:
         raise ValueError('CAD rebuild stopped. '+proc.stderr.decode(errors='replace').strip().split('\n')[-1][:350])
     return json.loads(proc.stdout)

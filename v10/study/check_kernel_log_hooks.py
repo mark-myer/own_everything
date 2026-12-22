@@ -39,7 +39,7 @@ import kernel_log          # noqa: E402
 # Each CAD worker and where it watches or records its kernel work: a function under @kernel_log.watched, or one holding a
 # kernel_log.watch block or a kernel_log.record call ('' for the worker's own main block).
 WATCHED = {'feature_cad.py': ['', 'script_solid'], 'feature_timeline.py': ['render'], 'project_export.py': ['export', 'faceted'],
-           'project_drawing.py': ['drawing'], 'installed_fit.py': ['measure'], 'project_motion.py': ['sweep', 'adjustment_travel'],
+           'project_drawing.py': ['drawing'], 'installed_fit.py': ['measure'], 'fit_review.py': ['measure'], 'project_motion.py': ['sweep', 'adjustment_travel'],
            'stress_study.py': ['face_listing', 'project_study'], 'native_stress.py': ['study'], 'stress_mesh.py': ['mesh_parts'],
            'project_analysis.py': ['modeled_loads', 'case_result', 'scene', '', 'planar_contact'], 'project_field.py': ['evaluate'],
            'project_stability.py': ['run_checks'], 'project_assembly.py': ['generate', 'contact'], 'project_render.py': ['scene'],

@@ -1,7 +1,7 @@
 // The same feature rail drives the native board and the project component viewer.
 window.CADTimeline=(()=>{
   const names={start:'Start',block:'Block',cylinder:'Cylinder',profile:'Profile',pad:'Sketch pad',hole:'Hole',boss:'Cylindrical boss',counterbore:'Counterbore',countersink:'Countersink',chamfer:'Chamfer',fillet:'Fillet',revision:'Revision',
-    pocket:'Pocket',revolve:'Revolve',sweep:'Sweep',shell:'Shell',linear_pattern:'Linear pattern',circular_pattern:'Circular pattern',mirror:'Mirror',combine:'Combine',script:'CadQuery script'};
+    pocket:'Pocket',revolve:'Revolve',sweep:'Sweep',shell:'Shell',linear_pattern:'Linear pattern',circular_pattern:'Circular pattern',mirror:'Mirror',combine:'Combine',script:'CadQuery script',import:'Imported shape'};
   // (15 Dec) its icons: the kit's (ui-kit.js): a feature's own ('feature-<type>', 20 x 20; Revision's for a type without one) and the shared
   // ones (undo, redo, previous, next, chat: Design's; the end); a 20 x 20 drawing's line 1.5 wide, a 16 x 16 one's 1.2, so both weigh the same
   function icon(type){

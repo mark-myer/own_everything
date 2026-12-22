@@ -546,6 +546,21 @@ def script_solid(source,params):
 
 
 # ------------------------------------------------------------------------------------------------
+# A part from the owner's STEP file
+
+def imported_solid(model):
+    """The exact solid step_import.py kept for this project, by its content's name: another file under that name is refused."""
+    import hashlib,projects
+    if not isinstance(model,str) or not schema.IMPORT_MODEL.fullmatch(model):raise ValueError('Unknown imported part.')
+    pid,digest=model.split('/');file=projects.ROOT/'workspaces'/pid/'imports'/(digest+'.brep')
+    if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=digest:
+        raise ValueError('The saved shape of this imported part is missing or damaged: import its STEP file again.')
+    solids=cq.Shape.importBrep(str(file)).Solids()
+    if len(solids)!=1:raise ValueError('The saved shape of this imported part is not one solid.')
+    return solids[0]
+
+
+# ------------------------------------------------------------------------------------------------
 # The 3D features
 
 def feature3d(solid,feature,history):
@@ -566,6 +581,9 @@ def feature3d(solid,feature,history):
             solid=prism(F,a['rings'],positive(a,'height'))
         entry['info']=dict(origin=F.origin.tolist(),normal=F.n.tolist(),x=F.x.tolist(),y=F.y.tolist())
         return solid,entry
+
+    if kind=='import':
+        return combine_result(None,imported_solid(feature['model']),feature,entry,'The imported part')
 
     if kind in ('hole','boss','counterbore','countersink','pad','pocket'):
         F=frame(solid,plane if plane else default_plane(a.get('top',True)))
@@ -717,7 +735,8 @@ def build(features):
 
 def placed_solid(solid,frame):
     if solid is None: return None
-    solid=solid.clean()
+    cleaned=solid.clean()
+    if cleaned.isValid() or not solid.isValid():solid=cleaned          # (an imported solid can have surfaces the clean-up breaks: it stays as it came)
     if not solid.isValid() or len(solid.Solids())!=1 or solid.Volume()<=1e-8:
         message='The features must produce one valid solid.'
         if not solid.isValid():raise kernel_log.attach(kernel_log.geometry_failure(message,'validity check'),shapes=dict(result=solid))

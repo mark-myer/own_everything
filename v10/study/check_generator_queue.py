@@ -102,6 +102,7 @@ def run():
             self.command=method;self.headers={'Cookie':'project_phone='+key,'X-Project-Token':http.scoped_token('test-secret',project),'Content-Length':'20'}
         def _device(self):return None
         def _lan(self):return True
+        def _public(self):return ''
         def _send(self,status,body,*args,**kwargs):return status,body
         def _json_body(self):return {'provider':'claude'}
     for key,project,action,method,status in (
